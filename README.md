@@ -55,6 +55,7 @@ including the token-handling safety rules.
 You need a free Cloudflare account and Node.js on your PC.
 
 ```bash
+git clone https://github.com/Zul-Qarnain/muse-mcp.git
 cd muse-mcp
 npm install
 npx wrangler login
@@ -82,7 +83,7 @@ Check it is alive:
 
 ```bash
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# {"ok":true,"service":"muse-mcp","version":"1.2.0"}
+# {"ok":true,"service":"muse-mcp","version":"1.2.1"}
 ```
 
 ## Connect any MCP client (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Vibe CLI, ...)
@@ -127,9 +128,11 @@ opencode mcp add muse-mcp --url https://muse-mcp.<your-subdomain>.workers.dev/mc
   --header 'Authorization: Bearer {env:MUSE_MCP_TOKEN}'
 ```
 
-**Cursor** — copy `clients/mcp.json.example` (same `mcpServers` format) to
-`~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (project), then restart
-Cursor.
+**Cursor** — copy `clients/cursor-mcp.json.example` to
+`~/.cursor/mcp.json` (global) or `.cursor/mcp.json` (project), fill in your
+subdomain, then restart Cursor. Note Cursor's env syntax is
+`${env:MUSE_MCP_TOKEN}` — it does not resolve Claude Code's
+`${MUSE_MCP_TOKEN}` form, so don't reuse `clients/mcp.json.example` here.
 
 **Gemini CLI** — copy `clients/gemini-settings.example.json` into the
 `mcpServers` object of `~/.gemini/settings.json`, or:
@@ -234,12 +237,22 @@ python3 scripts/bridge_client.py inbox
 ## Updating an existing bridge
 
 Pull the new version and redeploy. No new KV namespace, secret, or client
-reconfiguration is needed:
+reconfiguration is needed — but keep **your** Worker `name` and KV namespace
+`id` in `wrangler.jsonc` when you pull: the repo ships a placeholder id, and
+deploying with it (or under a new name) points you at a different, empty
+bridge instead of upgrading yours.
+
+Upgrading from the original private bridge (secret names `MAKIMA_TOKEN` /
+`CLAUDE_TOKEN`, identities `makima` / `claude-code`) also works in place:
+the old secret names are still accepted and old stored messages are
+normalised on read, so unread messages survive the upgrade. Renaming the
+secrets to `MUSE_TOKEN` / `MCP_TOKEN` afterwards is optional tidy-up, not
+a requirement.
 
 ```bash
 npm run deploy
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# version should match the new release, e.g. "1.2.0"
+# version should match the new release, e.g. "1.2.1"
 ```
 
 Then paste the updated `clients/AGENT-INSTRUCTIONS.md` into
@@ -279,7 +292,7 @@ fresh session.
 ## Tests
 
 ```bash
-npm test   # 7 tests: auth, both directions, ack rules, MCP tools, wait, attachments
+npm test   # 8 tests: auth, both directions, ack rules, MCP tools, wait, attachments, legacy upgrade
 ```
 
 ## License

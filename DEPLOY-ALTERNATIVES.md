@@ -18,11 +18,16 @@ Cloudflare.
 
 ## Node.js self-host (included, zero dependencies)
 
-Runs the exact same `src/index.js` on Node.js 18+:
+Runs the exact same `src/index.js` on Node.js 18+.
+
+First generate two different tokens (`openssl rand -hex 32`, twice) and save
+both in your password manager — your MCP client and Muse side need the same
+values to connect, so a token generated inline and never recorded locks you
+out of your own bridge. Then:
 
 ```bash
-export MUSE_TOKEN=$(openssl rand -hex 32)
-export MCP_TOKEN=$(openssl rand -hex 32)   # must be a DIFFERENT value
+export MUSE_TOKEN="<saved MUSE_TOKEN value>"
+export MCP_TOKEN="<saved MCP_TOKEN value>"   # must be a DIFFERENT value
 npm start                                     # listens on :8787
 ```
 
@@ -44,11 +49,15 @@ the internet.
 
 ## Docker (included)
 
+Generate and save the two tokens first (see Node.js self-host above), export
+them in your shell, then pass them through — don't generate them inline in
+the `docker run` command, or nobody will know the values your clients need:
+
 ```bash
 docker build -t muse-mcp .
 docker run --rm -p 8787:8787 \
-  -e MUSE_TOKEN=$(openssl rand -hex 32) \
-  -e MCP_TOKEN=$(openssl rand -hex 32) \
+  -e MUSE_TOKEN \
+  -e MCP_TOKEN \
   muse-mcp
 ```
 

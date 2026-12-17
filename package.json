@@ -12,5 +12,5 @@
     "test": "node --test test/bridge.test.mjs"
   },
   "type": "module",
-  "version": "1.2.0"
+  "version": "1.2.1"
 }

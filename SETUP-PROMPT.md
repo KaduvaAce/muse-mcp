@@ -36,10 +36,11 @@ outside world:
      MUSE_TOKEN (for my Muse agent) and MCP_TOKEN (for my MCP client).
    - Store them with `npx wrangler secret put MUSE_TOKEN` and
      `npx wrangler secret put MCP_TOKEN`, pasting the values yourself.
-   - **Security rules, non-negotiable:** never print either token to the
-     terminal or into chat, never write them into any file that is tracked
-     by git, and never send them through the bridge once it is running.
-     Show me only the first and last 4 characters so I can verify.
+   - **Security rules, non-negotiable:** never print either token — or any
+     part of one — to the terminal or into chat, never write them into any
+     file that is tracked by git, and never send them through the bridge
+     once it is running. Have me save both values in my password manager
+     myself; you only confirm that each secret was stored, never what it is.
    - Deploy with `npm run deploy` and tell me my bridge URL.
    - Configure the MCP client I chose, following the matching subsection
      of the README's "Connect any MCP client" section (for Claude Code:
@@ -47,8 +48,10 @@ outside world:
      https://<bridge-url>/mcp --header "Authorization: Bearer
      $MUSE_MCP_TOKEN"`). Help me set `MUSE_MCP_TOKEN` in my shell profile
      so it never lands in a tracked file.
-   - For the Muse side, give me the two env vars my other agent needs:
-     `BRIDGE_HOST=<bridge host>` and `MUSE_TOKEN=<MUSE_TOKEN>`.
+   - For the Muse side, tell me the bridge host (not a secret) and remind
+     me to set `BRIDGE_HOST=<bridge host>` plus `MUSE_TOKEN` from the value
+     I saved in my password manager — or paste it into my agent platform's
+     secure credential store. Do not put the token value itself in chat.
 
 3. **If Node self-host:** generate the two tokens, start the server with
    `npm start`, and help me expose it safely (localhost only, or behind

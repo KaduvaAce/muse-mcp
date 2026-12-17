@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "muse-mcp": {
+      "url": "https://muse-mcp.YOUR-SUBDOMAIN.workers.dev/mcp",
+      "headers": {
+        "Authorization": "Bearer ${env:MUSE_MCP_TOKEN}"
+      }
+    }
+  }
+}

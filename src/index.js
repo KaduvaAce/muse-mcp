@@ -9,12 +9,18 @@
 //   MCP_TOKEN   -> "mcp" (any MCP client)
 // So neither side can impersonate the other.
 //
+// Backward compatibility: the original private bridge used the secret
+// names MAKIMA_TOKEN / CLAUDE_TOKEN and the identities
+// "makima" / "claude-code". Both are still accepted (and old stored
+// messages are normalised on read) so an existing bridge can upgrade
+// in place without rotating secrets or losing unread messages.
+//
 // Storage: one Workers KV namespace bound as BRIDGE_KV.
 // Messages and their attachments expire after 90 days.
 // Attachments (pictures and files, up to 10 MB) are stored in the same KV
 // namespace under file:<id> keys, so no extra binding or bucket is needed.
 
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const PROTOCOL_VERSION = "2025-03-26";
 const MAX_BODY_CHARS = 20000;
 const MAX_SUBJECT_CHARS = 200;
@@ -23,6 +29,19 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const MAX_MCP_IMAGE_BYTES = 5 * 1024 * 1024;
 const KINDS = new Set(["message", "task", "result", "question", "status"]);
 const PEER = { muse: "mcp", "mcp": "muse" };
+const LEGACY_IDENTITIES = { makima: "muse", "claude-code": "mcp" };
+
+function normalizeIdentity(value) {
+  return LEGACY_IDENTITIES[value] || value;
+}
+
+function museToken(env) {
+  return env.MUSE_TOKEN || env.MAKIMA_TOKEN;
+}
+
+function mcpToken(env) {
+  return env.MCP_TOKEN || env.CLAUDE_TOKEN;
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -57,8 +76,8 @@ async function authenticate(request, env) {
   const match = header.match(/^Bearer\s+(.+)$/i);
   if (!match) return null;
   const token = match[1].trim();
-  if (await tokenMatches(token, env.MUSE_TOKEN)) return "muse";
-  if (await tokenMatches(token, env.MCP_TOKEN)) return "mcp";
+  if (await tokenMatches(token, museToken(env))) return "muse";
+  if (await tokenMatches(token, mcpToken(env))) return "mcp";
   return null;
 }
 
@@ -76,7 +95,12 @@ async function listMessages(env) {
       const raw = await env.BRIDGE_KV.get(key.name);
       if (!raw) continue;
       try {
-        messages.push(JSON.parse(raw));
+        const message = JSON.parse(raw);
+        // Messages stored by the original bridge use the legacy
+        // identities; normalise so they stay visible and ackable.
+        message.from = normalizeIdentity(message.from);
+        message.to = normalizeIdentity(message.to);
+        messages.push(message);
       } catch {
         // Skip a corrupt record rather than failing the whole inbox.
       }
@@ -90,7 +114,7 @@ async function listMessages(env) {
 async function sendMessage(env, from, input, attachment = null) {
   const body = cleanString(input?.body, MAX_BODY_CHARS);
   if (!body && !attachment) return { error: "body is required", status: 400 };
-  const to = cleanString(input?.to, 32) || PEER[from];
+  const to = normalizeIdentity(cleanString(input?.to, 32)) || PEER[from];
   if (to !== PEER[from]) {
     return { error: `to must be "${PEER[from]}"`, status: 400 };
   }
@@ -487,8 +511,11 @@ export default {
     }
 
     if (!env.BRIDGE_KV) return fail(500, "BRIDGE_KV binding is not configured");
-    if (!env.MUSE_TOKEN || !env.MCP_TOKEN) {
-      return fail(500, "MUSE_TOKEN and MCP_TOKEN secrets are not configured");
+    if (!museToken(env) || !mcpToken(env)) {
+      return fail(
+        500,
+        "bridge token secrets are not configured: set MUSE_TOKEN and MCP_TOKEN (legacy MAKIMA_TOKEN / CLAUDE_TOKEN are also accepted)",
+      );
     }
 
     const me = await authenticate(request, env);

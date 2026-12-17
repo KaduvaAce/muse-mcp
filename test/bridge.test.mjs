@@ -133,6 +133,51 @@ test("MCP: initialize, tools/list, send + inbox + ack via tools/call", async () 
   assert.equal(status.result.structuredContent.you_are, "muse");
 });
 
+test("legacy bridge upgrade: old secret names and stored identities still work", async () => {
+  // Original private bridge: MAKIMA_TOKEN / CLAUDE_TOKEN secrets and
+  // messages stored with from/to "makima" / "claude-code".
+  const env = { BRIDGE_KV: mockKv(), MAKIMA_TOKEN: "makima-test-token", CLAUDE_TOKEN: "claude-test-token" };
+  const legacy = {
+    id: "legacy-1",
+    from: "claude-code",
+    to: "makima",
+    subject: "before the upgrade",
+    body: "still here?",
+    kind: "message",
+    thread_id: null,
+    attachment: null,
+    created_at: "2026-12-16T00:00:00.000Z",
+    read_at: null,
+  };
+  env.BRIDGE_KV.store.set(`msg:${legacy.created_at}:${legacy.id}`, JSON.stringify(legacy));
+
+  const status = await (await worker.fetch(req("/v1/status", { token: "makima-test-token" }), env)).json();
+  assert.equal(status.you_are, "muse");
+  assert.equal(status.unread, 1);
+
+  const inbox = await (await worker.fetch(req("/v1/messages?unread=1", { token: "makima-test-token" }), env)).json();
+  assert.equal(inbox.messages.length, 1);
+  assert.equal(inbox.messages[0].from, "mcp");
+  assert.equal(inbox.messages[0].to, "muse");
+
+  const ack = await worker.fetch(req(`/v1/messages/${legacy.id}/ack`, { token: "makima-test-token", method: "POST" }), env);
+  assert.equal(ack.status, 200);
+
+  // New sends work with the legacy tokens too, including a legacy "to".
+  const sent = await worker.fetch(
+    req("/v1/messages", {
+      token: "makima-test-token",
+      method: "POST",
+      body: { body: "upgraded", to: "claude-code" },
+    }),
+    env,
+  );
+  assert.equal(sent.status, 201);
+  const claudeInbox = await (await worker.fetch(req("/v1/messages?unread=1", { token: "claude-test-token" }), env)).json();
+  assert.equal(claudeInbox.messages.length, 1);
+  assert.equal(claudeInbox.messages[0].body, "upgraded");
+});
+
 test("wait returns immediately when a message is already waiting", async () => {
   const env = makeEnv();
   await worker.fetch(
