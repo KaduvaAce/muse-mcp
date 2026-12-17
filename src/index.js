@@ -2,7 +2,7 @@
 // A tiny authenticated message queue with two faces:
 //   REST  /v1/messages, /v1/status, /v1/wait     (used by Muse)
 //   MCP   /mcp  (Streamable HTTP, stateless)     (used by any MCP client:
-//        Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Vibe CLI, ...)
+//        Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity, Vibe CLI, ...)
 //
 // Identity comes from the bearer token, never from the request body:
 //   MUSE_TOKEN  -> "muse"
@@ -20,7 +20,7 @@
 // Attachments (pictures and files, up to 10 MB) are stored in the same KV
 // namespace under file:<id> keys, so no extra binding or bucket is needed.
 
-const VERSION = "1.2.1";
+const VERSION = "1.3.0";
 const PROTOCOL_VERSION = "2025-03-26";
 const MAX_BODY_CHARS = 20000;
 const MAX_SUBJECT_CHARS = 200;
@@ -231,7 +231,12 @@ async function status(env, me) {
 }
 
 async function waitForMessage(env, me, timeoutSeconds) {
-  const capped = Math.min(Math.max(Number(timeoutSeconds) || 20, 0), 25);
+  // timeout=0 means "don't wait"; only a missing/invalid value defaults to 20.
+  const parsed =
+    timeoutSeconds === null || timeoutSeconds === undefined || timeoutSeconds === ""
+      ? 20
+      : Number(timeoutSeconds);
+  const capped = Math.min(Math.max(Number.isFinite(parsed) ? parsed : 20, 0), 25);
   const deadline = Date.now() + capped * 1000;
   for (;;) {
     const unread = await inbox(env, me, { unreadOnly: true, limit: 50 });
@@ -516,6 +521,10 @@ export default {
         500,
         "bridge token secrets are not configured: set MUSE_TOKEN and MCP_TOKEN (legacy MAKIMA_TOKEN / CLAUDE_TOKEN are also accepted)",
       );
+    }
+    if (museToken(env) === mcpToken(env)) {
+      // Identical tokens would silently authenticate both sides as "muse".
+      return fail(500, "bridge tokens must be different: MUSE_TOKEN and MCP_TOKEN are identical");
     }
 
     const me = await authenticate(request, env);

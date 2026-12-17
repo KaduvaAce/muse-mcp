@@ -1,12 +1,14 @@
 # Muse MCP
 
+[![Tests](https://github.com/Zul-Qarnain/muse-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/Zul-Qarnain/muse-mcp/actions/workflows/test.yml)
+
 > **Unofficial community project.** Muse MCP is not an official product of,
 > affiliated with, or endorsed by Anthropic (Claude Code), OpenAI (Codex),
-> Google (Gemini CLI), Cursor, Mistral (Vibe CLI), OpenCode, or Cloudflare.
+> Google (Gemini CLI, Antigravity), Cursor, Mistral (Vibe CLI), OpenCode, or Cloudflare.
 > All product names are trademarks of their respective owners.
 
 An unofficial MCP bridge that lets **any MCP client** — Claude Code,
-Codex, OpenCode, Cursor, Gemini CLI, Vibe CLI, and others — and another AI
+Codex, OpenCode, Cursor, Gemini CLI, Antigravity, Vibe CLI, and others — and another AI
 agent (the "Muse" side) exchange messages, tasks, and files through a tiny
 authenticated queue on Cloudflare Workers.
 
@@ -83,10 +85,10 @@ Check it is alive:
 
 ```bash
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# {"ok":true,"service":"muse-mcp","version":"1.2.1"}
+# {"ok":true,"service":"muse-mcp","version":"1.3.0"}
 ```
 
-## Connect any MCP client (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Vibe CLI, ...)
+## Connect any MCP client (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity, Vibe CLI, ...)
 
 The MCP side of the bridge speaks standard MCP over Streamable HTTP with a
 bearer token, so any MCP-capable client can use it. First set the client
@@ -135,12 +137,32 @@ subdomain, then restart Cursor. Note Cursor's env syntax is
 `${MUSE_MCP_TOKEN}` form, so don't reuse `clients/mcp.json.example` here.
 
 **Gemini CLI** — copy `clients/gemini-settings.example.json` into the
-`mcpServers` object of `~/.gemini/settings.json`, or:
+`mcpServers` object of `~/.gemini/settings.json` (the `httpUrl` key is
+Streamable HTTP; plain `url` would mean SSE). The example reads the token
+from the `MUSE_MCP_TOKEN` environment variable, so no secret lands in the
+file. Or let the CLI write the entry — note `-s user`, because the default
+project scope would put the header into `.gemini/settings.json` inside your
+repository:
 
 ```bash
-gemini mcp add --transport http --header "Authorization: Bearer $MUSE_MCP_TOKEN" \
+gemini mcp add -s user --transport http --header "Authorization: Bearer $MUSE_MCP_TOKEN" \
   muse-mcp https://muse-mcp.<your-subdomain>.workers.dev/mcp
+gemini mcp list   # verify it connected; inside Gemini CLI, /mcp list works too
 ```
+
+**Antigravity** (App, IDE and CLI share one config) — merge
+`clients/antigravity-mcp_config.json.example` into the `mcpServers` object
+of `~/.gemini/config/mcp_config.json`
+(`%USERPROFILE%\.gemini\config\mcp_config.json` on Windows), fill in your
+subdomain, and replace `YOUR_MCP_TOKEN` with your `MCP_TOKEN` value.
+Antigravity remote servers use the `serverUrl` key — Gemini CLI's `httpUrl`
+does not work here — and its headers are static values with no documented
+environment-variable expansion, so treat that global config file as a
+secret: keep it out of git (a workspace copy at `.agents/mcp_config.json`
+must never be committed with a real token) and restrict its permissions
+(`chmod 600 ~/.gemini/config/mcp_config.json` on macOS/Linux). Then restart
+the server from **Customizations → Installed → MCP Servers**, or check
+`/mcp` in the Antigravity CLI.
 
 **Vibe CLI**:
 
@@ -159,7 +181,8 @@ Finally, teach your agent the bridge courtesy rules: paste
 [`clients/AGENT-INSTRUCTIONS.md`](clients/AGENT-INSTRUCTIONS.md) into
 `CLAUDE.md` (Claude Code), `AGENTS.md` (Codex, OpenCode, Vibe, most CLIs),
 or your client's equivalent instructions file. Then start your client,
-confirm `muse-mcp` is connected (`/mcp` in Claude Code, Gemini CLI, and Vibe),
+confirm `muse-mcp` is connected (`/mcp` in Claude Code, Gemini CLI,
+Antigravity CLI, and Vibe),
 and ask it to call `bridge_status` and send the other side a test message.
 
 ## Connect the Muse side
@@ -252,7 +275,7 @@ a requirement.
 ```bash
 npm run deploy
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# version should match the new release, e.g. "1.2.1"
+# version should match the new release, e.g. "1.3.0"
 ```
 
 Then paste the updated `clients/AGENT-INSTRUCTIONS.md` into
@@ -286,14 +309,28 @@ fresh session.
 - **Your client shows the server as failed** — check the URL ends in
   `/mcp`. A bad Authorization header
   shows up as a failed connection rather than a sign-in prompt.
+- **Antigravity shows the server as failed** — Antigravity wants
+  `serverUrl`, not Gemini CLI's `httpUrl`, and the token must be the real
+  `MCP_TOKEN` value in `headers` (no `${...}` expansion). Check you edited
+  `~/.gemini/config/mcp_config.json`, then restart the server.
+- **Gemini CLI cannot see the server** — check the scope: without
+  `-s user` the entry went into the project's `.gemini/settings.json`, not
+  `~/.gemini/settings.json`. `gemini mcp list` shows what it loaded.
 - **Message seems delayed** — KV eventual consistency; wait a few seconds
   or use `bridge_wait`.
 
 ## Tests
 
 ```bash
-npm test   # 8 tests: auth, both directions, ack rules, MCP tools, wait, attachments, legacy upgrade
+npm test   # 18 tests: auth, both directions, ack rules, MCP tools, wait, attachments, legacy upgrade, misconfiguration, protocol and file edge cases
 ```
+
+GitHub Actions runs the same suite (plus syntax and JSON-example checks)
+on Node 18, 20 and 22 for every push and pull request — see
+[`.github/workflows/test.yml`](.github/workflows/test.yml). Run `npm test`
+locally before pushing; see [CONTRIBUTING.md](CONTRIBUTING.md). Maintainers
+who want CI to block merges, not just report, should enable branch
+protection for `main` and require the `test` checks to pass.
 
 ## License
 

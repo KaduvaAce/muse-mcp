@@ -18,7 +18,11 @@ import worker from "../src/index.js";
 
 const PORT = Number(process.env.PORT) || 8787;
 
-if (!process.env.MUSE_TOKEN || !process.env.MCP_TOKEN) {
+// Legacy secret names from the original private bridge are accepted too.
+const museToken = process.env.MUSE_TOKEN || process.env.MAKIMA_TOKEN;
+const mcpToken = process.env.MCP_TOKEN || process.env.CLAUDE_TOKEN;
+
+if (!museToken || !mcpToken || museToken === mcpToken) {
   console.error(
     "Set MUSE_TOKEN and MCP_TOKEN first, two DIFFERENT values, e.g.:\n" +
       "  export MUSE_TOKEN=$(openssl rand -hex 32)\n" +
@@ -28,8 +32,8 @@ if (!process.env.MUSE_TOKEN || !process.env.MCP_TOKEN) {
 }
 
 const env = {
-  MUSE_TOKEN: process.env.MUSE_TOKEN,
-  MCP_TOKEN: process.env.MCP_TOKEN,
+  MUSE_TOKEN: museToken,
+  MCP_TOKEN: mcpToken,
   BRIDGE_KV: memoryKv(),
 };
 

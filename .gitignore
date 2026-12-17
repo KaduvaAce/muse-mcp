@@ -3,3 +3,10 @@ node_modules/
 .dev.vars
 *.token
 config.json
+.env
+.env.*
+!.env.example
+*.pem
+# Filled-in client configs can contain the bearer token; keep them local.
+.agents/mcp_config.json
+.gemini/settings.json

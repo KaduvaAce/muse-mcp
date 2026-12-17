@@ -1,7 +1,8 @@
 # Give this file to your AI to set the bridge up
 
 Paste everything below the line into Claude Code, Codex, OpenCode,
-Cursor, Gemini CLI, Vibe CLI, or any AI agent that can run shell commands
+Cursor, Gemini CLI, Antigravity, Vibe CLI, or any AI agent that can run
+shell commands
 on your machine. It will do the whole
 setup and stop before anything irreversible. Read what it plans to do
 before approving the deploy step.
@@ -10,7 +11,8 @@ before approving the deploy step.
 
 You are helping me deploy and configure **Muse MCP**, an open-source bridge
 (letting any MCP client — Claude Code, Codex, OpenCode, Cursor, Gemini
-CLI, Vibe CLI, ... — and another AI agent exchange messages and files) that
+CLI, Antigravity, Vibe CLI, ... — and another AI agent exchange messages
+and files) that
 lives in this repository. The repo root contains the Worker source
 (`src/index.js`), the Cloudflare config (`wrangler.jsonc`), a self-host
 alternative (`server/node-server.mjs`, `DEPLOY-ALTERNATIVES.md`), and a
@@ -23,7 +25,8 @@ outside world:
 1. **Choose hosting and client.** Ask me two questions: (a) Cloudflare
    Workers (recommended) or Node self-host (`npm start`); (b) which coding
    agent will be the MCP side - Claude Code, Codex, OpenCode, Cursor,
-   Gemini CLI, Vibe CLI, or another MCP client. Do not assume either.
+   Gemini CLI, Antigravity, Vibe CLI, or another MCP client. Do not
+   assume either.
    Per-client config examples live in the `clients/` folder of this repo.
 
 2. **If Cloudflare:**

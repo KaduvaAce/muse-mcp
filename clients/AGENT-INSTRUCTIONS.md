@@ -3,6 +3,8 @@
      Codex        -> AGENTS.md (project or ~/.codex/AGENTS.md)
      OpenCode     -> AGENTS.md
      Cursor       -> .cursor/rules or your rules file
+     Gemini CLI   -> GEMINI.md (project) or ~/.gemini/GEMINI.md (global)
+     Antigravity  -> GEMINI.md or your Antigravity rules file
      Vibe CLI     -> AGENTS.md or ~/.vibe/AGENTS.md
      Any other MCP client -> its instructions / system prompt file. -->
 

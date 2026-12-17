@@ -297,3 +297,279 @@ test("oversize and empty files are rejected", async () => {
   );
   assert.equal(emptyRes.status, 400);
 });
+
+// ---------- Hardening / edge cases (v1.2.2) ----------
+
+function rawReq(path, { headers = {}, method = "GET", body } = {}) {
+  return new Request(`https://bridge.example${path}`, { method, headers, body });
+}
+
+test("misconfiguration fails loudly: missing KV, missing tokens, identical tokens", async () => {
+  const noKv = { MUSE_TOKEN: "a", MCP_TOKEN: "b" };
+  assert.equal((await worker.fetch(req("/health"), noKv)).status, 200);
+  assert.equal((await worker.fetch(req("/v1/status", { token: "a" }), noKv)).status, 500);
+
+  const oneToken = { BRIDGE_KV: mockKv(), MUSE_TOKEN: "only-one" };
+  assert.equal((await worker.fetch(req("/v1/status", { token: "only-one" }), oneToken)).status, 500);
+
+  // Identical tokens must not silently authenticate both sides as "muse".
+  const same = { BRIDGE_KV: mockKv(), MUSE_TOKEN: "same", MCP_TOKEN: "same" };
+  const res = await worker.fetch(req("/v1/status", { token: "same" }), same);
+  assert.equal(res.status, 500);
+  assert.match((await res.json()).error, /different/);
+});
+
+test("auth header forms and swapped-token identity", async () => {
+  const env = makeEnv();
+  const badScheme = await worker.fetch(
+    rawReq("/v1/status", { headers: { authorization: "Token muse-test-token" } }),
+    env,
+  );
+  assert.equal(badScheme.status, 401);
+  const emptyBearer = await worker.fetch(
+    rawReq("/v1/status", { headers: { authorization: "Bearer " } }),
+    env,
+  );
+  assert.equal(emptyBearer.status, 401);
+  const lower = await worker.fetch(
+    rawReq("/v1/status", { headers: { authorization: "bearer muse-test-token" } }),
+    env,
+  );
+  assert.equal(lower.status, 200);
+
+  // Each token is its own identity, with the other side as peer.
+  const muse = await (await worker.fetch(req("/v1/status", { token: "muse-test-token" }), env)).json();
+  assert.deepEqual([muse.you_are, muse.peer], ["muse", "mcp"]);
+  const mcp = await (await worker.fetch(req("/v1/status", { token: "mcp-test-token" }), env)).json();
+  assert.deepEqual([mcp.you_are, mcp.peer], ["mcp", "muse"]);
+});
+
+test("invalid JSON, unknown routes and wrong methods", async () => {
+  const env = makeEnv();
+  const badJson = await worker.fetch(
+    rawReq("/v1/messages", {
+      method: "POST",
+      headers: { authorization: "Bearer muse-test-token", "content-type": "application/json" },
+      body: "{not json",
+    }),
+    env,
+  );
+  assert.equal(badJson.status, 400);
+
+  assert.equal((await worker.fetch(req("/nope", { token: "muse-test-token" }), env)).status, 404);
+  assert.equal(
+    (await worker.fetch(req("/v1/status", { token: "muse-test-token", method: "POST", body: {} }), env)).status,
+    404,
+  );
+  assert.equal(
+    (await worker.fetch(req("/v1/messages/does-not-exist/ack", { token: "muse-test-token", method: "POST" }), env)).status,
+    404,
+  );
+});
+
+test("message fields: truncation, kind validation, thread id", async () => {
+  const env = makeEnv();
+  const res = await worker.fetch(
+    req("/v1/messages", {
+      token: "muse-test-token",
+      method: "POST",
+      body: {
+        body: "x".repeat(20005),
+        subject: "  " + "s".repeat(205) + "  ",
+        kind: "not-a-kind",
+        thread_id: "t".repeat(105),
+      },
+    }),
+    env,
+  );
+  assert.equal(res.status, 201);
+  const { message } = await res.json();
+  assert.equal(message.body.length, 20000);
+  assert.equal(message.subject.length, 200);
+  assert.equal(message.kind, "message");
+  assert.equal(message.thread_id.length, 100);
+
+  const ok = await worker.fetch(
+    req("/v1/messages", { token: "muse-test-token", method: "POST", body: { body: "hi", kind: "task" } }),
+    env,
+  );
+  assert.equal((await ok.json()).message.kind, "task");
+});
+
+test("inbox ordering, limit, since filter and status counts", async () => {
+  const env = makeEnv();
+  for (const body of ["one", "two", "three"]) {
+    await worker.fetch(req("/v1/messages", { token: "muse-test-token", method: "POST", body: { body } }), env);
+  }
+  const all = await (await worker.fetch(req("/v1/messages", { token: "mcp-test-token" }), env)).json();
+  assert.deepEqual(all.messages.map((m) => m.body), ["one", "two", "three"]);
+
+  const limited = await (await worker.fetch(req("/v1/messages?limit=2", { token: "mcp-test-token" }), env)).json();
+  assert.deepEqual(limited.messages.map((m) => m.body), ["two", "three"]);
+
+  const future = await (
+    await worker.fetch(req("/v1/messages?since=2999-01-01T00:00:00.000Z", { token: "mcp-test-token" }), env)
+  ).json();
+  assert.equal(future.messages.length, 0);
+
+  const status = await (await worker.fetch(req("/v1/status", { token: "mcp-test-token" }), env)).json();
+  assert.equal(status.unread, 3);
+  assert.equal(status.inbox_total, 3);
+  assert.ok(status.latest_received_at);
+});
+
+test("ack is idempotent and keeps the first read_at", async () => {
+  const env = makeEnv();
+  const sent = await (
+    await worker.fetch(req("/v1/messages", { token: "muse-test-token", method: "POST", body: { body: "ack me" } }), env)
+  ).json();
+  const first = await (
+    await worker.fetch(req(`/v1/messages/${sent.message.id}/ack`, { token: "mcp-test-token", method: "POST" }), env)
+  ).json();
+  const secondRes = await worker.fetch(
+    req(`/v1/messages/${sent.message.id}/ack`, { token: "mcp-test-token", method: "POST" }),
+    env,
+  );
+  assert.equal(secondRes.status, 200);
+  assert.equal((await secondRes.json()).message.read_at, first.message.read_at);
+});
+
+test("wait with timeout 0 returns empty; wait wakes when a message arrives", async () => {
+  const env = makeEnv();
+  const started = Date.now();
+  const empty = await (await worker.fetch(req("/v1/wait?timeout=0", { token: "muse-test-token" }), env)).json();
+  assert.equal(empty.messages.length, 0);
+  assert.ok(Date.now() - started < 2000);
+
+  const waiting = worker.fetch(req("/v1/wait?timeout=10", { token: "muse-test-token" }), env);
+  await new Promise((r) => setTimeout(r, 100));
+  await worker.fetch(req("/v1/messages", { token: "mcp-test-token", method: "POST", body: { body: "wake up" } }), env);
+  const arrived = await (await waiting).json();
+  assert.equal(arrived.messages.length, 1);
+  assert.equal(arrived.messages[0].body, "wake up");
+});
+
+test("MCP protocol edges: ping, notifications, unknown method/tool, bad JSON, GET", async () => {
+  const env = makeEnv();
+  const rpc = (method, params, id = 1) =>
+    worker.fetch(req("/mcp", { token: "mcp-test-token", method: "POST", body: { jsonrpc: "2.0", id, method, params } }), env);
+
+  assert.deepEqual((await (await rpc("ping")).json()).result, {});
+
+  const notification = await rpc("notifications/initialized", {}, undefined);
+  assert.equal(notification.status, 202);
+
+  const unknownMethod = await (await rpc("no/such-method")).json();
+  assert.equal(unknownMethod.error.code, -32601);
+
+  const unknownTool = await (await rpc("tools/call", { name: "nope", arguments: {} })).json();
+  assert.equal(unknownTool.result.isError, true);
+  assert.match(unknownTool.result.content[0].text, /unknown tool/);
+
+  const unknownFile = await (
+    await rpc("tools/call", { name: "bridge_get_file", arguments: { id: "missing" } })
+  ).json();
+  assert.equal(unknownFile.result.isError, true);
+
+  const badJson = await worker.fetch(
+    rawReq("/mcp", {
+      method: "POST",
+      headers: { authorization: "Bearer mcp-test-token", "content-type": "application/json" },
+      body: "{broken",
+    }),
+    env,
+  );
+  assert.equal((await badJson.json()).error.code, -32700);
+
+  const get = await worker.fetch(req("/mcp", { token: "mcp-test-token" }), env);
+  assert.equal(get.status, 405);
+});
+
+test("file edges: missing file field, unknown/expired file, traversal name, non-image MCP fetch", async () => {
+  const env = makeEnv();
+
+  const noFile = new FormData();
+  noFile.set("body", "no attachment here");
+  const noFileRes = await worker.fetch(
+    new Request("https://bridge.example/v1/messages/file", {
+      method: "POST",
+      headers: { authorization: "Bearer mcp-test-token" },
+      body: noFile,
+    }),
+    env,
+  );
+  assert.equal(noFileRes.status, 400);
+
+  const notMultipart = await worker.fetch(
+    req("/v1/messages/file", { token: "mcp-test-token", method: "POST", body: { body: "hi" } }),
+    env,
+  );
+  assert.equal(notMultipart.status, 400);
+
+  assert.equal((await worker.fetch(req("/v1/files/nope", { token: "muse-test-token" }), env)).status, 404);
+
+  const form = new FormData();
+  form.set("body", "notes attached");
+  form.set("file", new File(["secret notes"], "../../evil.txt", { type: "text/plain" }));
+  const uploaded = await (
+    await worker.fetch(
+      new Request("https://bridge.example/v1/messages/file", {
+        method: "POST",
+        headers: { authorization: "Bearer mcp-test-token" },
+        body: form,
+      }),
+      env,
+    )
+  ).json();
+  // Path traversal in the filename is stripped to the base name.
+  assert.equal(uploaded.message.attachment.filename, "evil.txt");
+
+  // Non-image attachments come back from bridge_get_file as download instructions.
+  const viewed = await (
+    await worker.fetch(
+      req("/mcp", {
+        token: "muse-test-token",
+        method: "POST",
+        body: {
+          jsonrpc: "2.0",
+          id: 3,
+          method: "tools/call",
+          params: { name: "bridge_get_file", arguments: { id: uploaded.message.attachment.id } },
+        },
+      }),
+      env,
+    )
+  ).json();
+  assert.equal(viewed.result.isError, false);
+  assert.match(viewed.result.content[0].text, /download it over REST/);
+
+  // Sender can download their own attachment too.
+  const own = await worker.fetch(req(`/v1/files/${uploaded.message.attachment.id}`, { token: "mcp-test-token" }), env);
+  assert.equal(own.status, 200);
+  assert.equal(await own.text(), "secret notes");
+
+  // If the file bytes expire before the message does, download is 410.
+  env.BRIDGE_KV.store.delete(`file:${uploaded.message.attachment.id}`);
+  assert.equal(
+    (await worker.fetch(req(`/v1/files/${uploaded.message.attachment.id}`, { token: "muse-test-token" }), env)).status,
+    410,
+  );
+});
+
+test("corrupt KV records are skipped; new secret names take precedence over legacy", async () => {
+  const env = makeEnv();
+  env.BRIDGE_KV.store.set("msg:2026-01-01T00:00:00.000Z:corrupt", "this is not json");
+  await worker.fetch(req("/v1/messages", { token: "muse-test-token", method: "POST", body: { body: "real" } }), env);
+  const inbox = await (await worker.fetch(req("/v1/messages", { token: "mcp-test-token" }), env)).json();
+  assert.deepEqual(inbox.messages.map((m) => m.body), ["real"]);
+
+  // Mixed setup: new MUSE_TOKEN + legacy CLAUDE_TOKEN both work.
+  const mixed = { BRIDGE_KV: mockKv(), MUSE_TOKEN: "new-muse", CLAUDE_TOKEN: "old-claude" };
+  assert.equal((await worker.fetch(req("/v1/status", { token: "new-muse" }), mixed)).status, 200);
+  assert.equal((await worker.fetch(req("/v1/status", { token: "old-claude" }), mixed)).status, 200);
+
+  // When both names are set, the new one wins and the legacy value is rejected.
+  const both = { BRIDGE_KV: mockKv(), MUSE_TOKEN: "new-muse", MAKIMA_TOKEN: "old-makima", MCP_TOKEN: "new-mcp" };
+  assert.equal((await worker.fetch(req("/v1/status", { token: "new-muse" }), both)).status, 200);
+  assert.equal((await worker.fetch(req("/v1/status", { token: "old-makima" }), both)).status, 401);
+});
