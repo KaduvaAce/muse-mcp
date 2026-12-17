@@ -14,7 +14,12 @@
 // btoa). No npm dependencies are needed at runtime.
 
 import http from "node:http";
+import { webcrypto } from "node:crypto";
 import worker from "../src/index.js";
+
+// Node 18 has no global crypto (it arrived in Node 19); the bridge code
+// uses crypto.subtle / crypto.randomUUID, as on Cloudflare Workers.
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 const PORT = Number(process.env.PORT) || 8787;
 

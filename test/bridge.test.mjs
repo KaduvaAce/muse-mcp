@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
 import test from "node:test";
 import worker from "../src/index.js";
+
+// Node 18 has no global crypto (it arrived in Node 19); CI runs Node 18.
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 function mockKv() {
   const store = new Map();
