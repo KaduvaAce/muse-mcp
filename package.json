@@ -1,0 +1,16 @@
+{
+  "description": "Unofficial MCP bridge: authenticated message queue between any MCP client (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Vibe CLI, ...) and your Muse agent (REST), on a free Cloudflare Worker or self-hosted.",
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  },
+  "name": "muse-mcp",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev",
+    "start": "node server/node-server.mjs",
+    "test": "node --test test/bridge.test.mjs"
+  },
+  "type": "module",
+  "version": "1.2.0"
+}

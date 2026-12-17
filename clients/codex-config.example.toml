@@ -1,0 +1,5 @@
+# Add to ~/.codex/config.toml (or .codex/config.toml for a trusted project).
+# Codex reads the bearer token from this environment variable.
+[mcp_servers.muse-mcp]
+url = "https://muse-mcp.YOUR-SUBDOMAIN.workers.dev/mcp"
+bearer_token_env_var = "MUSE_MCP_TOKEN"

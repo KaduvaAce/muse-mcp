@@ -1,0 +1,11 @@
+node_modules/
+.git/
+.wrangler/
+.dev.vars
+*.token
+config.json
+test/
+docs/
+*.md
+Dockerfile
+.dockerignore

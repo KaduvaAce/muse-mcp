@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "muse-mcp": {
+      "type": "remote",
+      "url": "https://muse-mcp.YOUR-SUBDOMAIN.workers.dev/mcp",
+      "oauth": false,
+      "headers": {
+        "Authorization": "Bearer {env:MUSE_MCP_TOKEN}"
+      }
+    }
+  }
+}
