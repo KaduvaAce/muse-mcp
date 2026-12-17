@@ -1,0 +1,43 @@
+name: Tests
+
+# Run the test suite on every push and pull request, so a broken change
+# is caught by GitHub before it is merged or released. To make this a
+# hard gate, enable branch protection / a ruleset for main in the repo
+# settings and require the "test" status checks to pass.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [18, 20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # The bridge has zero runtime dependencies and the tests use only
+      # node:test, so no npm install is needed before running them.
+      - name: Syntax check
+        run: |
+          node --check src/index.js
+          node --check server/node-server.mjs
+          node --check test/bridge.test.mjs
+      - name: Validate JSON config examples
+        run: |
+          node -e "const fs=require('fs'); for (const f of ['package.json',...fs.readdirSync('clients').filter(f=>(f.endsWith('.json.example') || f.endsWith('.example.json'))).map(f=>'clients/'+f)]) { JSON.parse(fs.readFileSync(f,'utf8')); console.log('ok',f); }"
+      - name: Run tests
+        run: npm test
