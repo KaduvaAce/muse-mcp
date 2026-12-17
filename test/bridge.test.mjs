@@ -215,7 +215,8 @@ test("picture attachment: upload, inbox metadata, download, MCP image view", asy
   form.set("body", "here is the screenshot");
   form.set("subject", "UI bug");
   form.set("kind", "result");
-  form.set("file", new File([png], "screenshot.png", { type: "image/png" }));
+  // Blob + explicit filename: the global File constructor needs Node 20+, CI also runs Node 18.
+  form.set("file", new Blob([png], { type: "image/png" }), "screenshot.png");
 
   const uploaded = await worker.fetch(
     new Request("https://bridge.example/v1/messages/file", {
@@ -274,7 +275,7 @@ test("picture attachment: upload, inbox metadata, download, MCP image view", asy
 test("oversize and empty files are rejected", async () => {
   const env = makeEnv();
   const big = new FormData();
-  big.set("file", new File([new Uint8Array(10 * 1024 * 1024 + 1)], "big.bin"));
+  big.set("file", new Blob([new Uint8Array(10 * 1024 * 1024 + 1)]), "big.bin");
   const bigRes = await worker.fetch(
     new Request("https://bridge.example/v1/messages/file", {
       method: "POST",
@@ -286,7 +287,7 @@ test("oversize and empty files are rejected", async () => {
   assert.equal(bigRes.status, 413);
 
   const empty = new FormData();
-  empty.set("file", new File([], "empty.txt"));
+  empty.set("file", new Blob([]), "empty.txt");
   const emptyRes = await worker.fetch(
     new Request("https://bridge.example/v1/messages/file", {
       method: "POST",
@@ -510,7 +511,7 @@ test("file edges: missing file field, unknown/expired file, traversal name, non-
 
   const form = new FormData();
   form.set("body", "notes attached");
-  form.set("file", new File(["secret notes"], "../../evil.txt", { type: "text/plain" }));
+  form.set("file", new Blob(["secret notes"], { type: "text/plain" }), "../../evil.txt");
   const uploaded = await (
     await worker.fetch(
       new Request("https://bridge.example/v1/messages/file", {
