@@ -573,3 +573,13 @@ test("corrupt KV records are skipped; new secret names take precedence over lega
   assert.equal((await worker.fetch(req("/v1/status", { token: "new-muse" }), both)).status, 200);
   assert.equal((await worker.fetch(req("/v1/status", { token: "old-makima" }), both)).status, 401);
 });
+
+test("rapid-fire messages keep insertion order even within one millisecond", async () => {
+  const env = makeEnv();
+  const bodies = Array.from({ length: 12 }, (_, i) => `msg-${i}`);
+  for (const body of bodies) {
+    await worker.fetch(req("/v1/messages", { token: "muse-test-token", method: "POST", body: { body } }), env);
+  }
+  const inbox = await (await worker.fetch(req("/v1/messages?limit=50", { token: "mcp-test-token" }), env)).json();
+  assert.deepEqual(inbox.messages.map((m) => m.body), bodies);
+});

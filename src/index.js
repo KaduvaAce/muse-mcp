@@ -20,7 +20,7 @@
 // Attachments (pictures and files, up to 10 MB) are stored in the same KV
 // namespace under file:<id> keys, so no extra binding or bucket is needed.
 
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const PROTOCOL_VERSION = "2025-03-26";
 const MAX_BODY_CHARS = 20000;
 const MAX_SUBJECT_CHARS = 200;
@@ -111,6 +111,16 @@ async function listMessages(env) {
   return messages;
 }
 
+// Messages created in the same millisecond must keep insertion order in the
+// inbox, so ids start with a per-process monotonic counter (the inbox sorts
+// by created_at, then id). The random suffix keeps ids unique across
+// restarts and isolates.
+let messageCounter = 0;
+function nextMessageId() {
+  messageCounter += 1;
+  return `${String(messageCounter).padStart(8, "0")}-${crypto.randomUUID()}`;
+}
+
 async function sendMessage(env, from, input, attachment = null) {
   const body = cleanString(input?.body, MAX_BODY_CHARS);
   if (!body && !attachment) return { error: "body is required", status: 400 };
@@ -121,7 +131,7 @@ async function sendMessage(env, from, input, attachment = null) {
   const kind = KINDS.has(input?.kind) ? input.kind : "message";
   const now = new Date().toISOString();
   const message = {
-    id: crypto.randomUUID(),
+    id: nextMessageId(),
     from,
     to,
     kind,

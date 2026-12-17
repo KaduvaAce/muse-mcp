@@ -85,7 +85,7 @@ Check it is alive:
 
 ```bash
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# {"ok":true,"service":"muse-mcp","version":"1.3.0"}
+# {"ok":true,"service":"muse-mcp","version":"1.3.1"}
 ```
 
 ## Connect any MCP client (Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity, Vibe CLI, ...)
@@ -275,7 +275,7 @@ a requirement.
 ```bash
 npm run deploy
 curl https://muse-mcp.<your-subdomain>.workers.dev/health
-# version should match the new release, e.g. "1.3.0"
+# version should match the new release, e.g. "1.3.1"
 ```
 
 Then paste the updated `clients/AGENT-INSTRUCTIONS.md` into
@@ -322,7 +322,7 @@ fresh session.
 ## Tests
 
 ```bash
-npm test   # 18 tests: auth, both directions, ack rules, MCP tools, wait, attachments, legacy upgrade, misconfiguration, protocol and file edge cases
+npm test   # 19 tests: auth, both directions, ack rules, MCP tools, wait, attachments, legacy upgrade, misconfiguration, protocol and file edge cases
 ```
 
 GitHub Actions runs the same suite (plus syntax and JSON-example checks)
