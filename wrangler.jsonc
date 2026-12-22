@@ -1,21 +1,12 @@
 {
-  // Muse <-> Claude Code bridge on Cloudflare Workers (free tier is plenty).
-  // Replace the KV namespace id after running:
-  //   npx wrangler kv namespace create BRIDGE_KV
   "name": "cnnmusemcp",
   "main": "src/index.js",
-  // account_id is optional when you are logged in with `npx wrangler login`;
-  // add it only if wrangler asks which account to deploy to.
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "kv_namespaces": [
     {
       "binding": "BRIDGE_KV",
-      // After `npx wrangler kv namespace create BRIDGE_KV`, paste the printed id here.
-      "id": ""kv_namespaces": [{
-                    "binding": "KV_BINDING",
-                    "id": "e0f9c50f5c6a4c75a6399518fa284d11"
-                 }]"
+      "id": "e0f9c50f5c6a4c75a6399518fa284d11"
     }
   ]
 }
