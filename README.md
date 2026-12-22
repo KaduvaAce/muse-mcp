@@ -337,4 +337,4 @@ protection for `main` and require the `test` checks to pass.
 MIT — see [LICENSE](LICENSE). Muse MCP is an **unofficial** community
 project: it is not affiliated with or endorsed by Anthropic, OpenAI,
 Google, Cursor, Mistral, OpenCode, or Cloudflare, and none of the
-integrations it documents are official.
+integrations it documents are official. 
